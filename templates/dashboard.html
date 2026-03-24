@@ -1,0 +1,375 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Application Tracker</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <style>
+    body { background: #f8f9ff; font-family: 'Segoe UI', sans-serif; }
+    .navbar { background: #4f46e5 !important; }
+    .stat-card { border: none; border-radius: 16px; box-shadow: 0 2px 12px rgba(0,0,0,.08); }
+    .status-badge { font-size:.75rem; padding:4px 10px; border-radius:20px; font-weight:600; }
+    .badge-saved     { background:#e0e7ff; color:#3730a3; }
+    .badge-applied   { background:#fef3c7; color:#92400e; }
+    .badge-interview { background:#d1fae5; color:#065f46; }
+    .badge-offer     { background:#dcfce7; color:#14532d; }
+    .badge-rejected  { background:#fee2e2; color:#991b1b; }
+    .badge-withdrawn { background:#f3f4f6; color:#374151; }
+    .job-row:hover   { background:#f0f0ff; }
+    .spinner-overlay { display:none; position:fixed; top:0;left:0;right:0;bottom:0; background:rgba(255,255,255,.7); z-index:9999; align-items:center; justify-content:center; }
+    .spinner-overlay.active { display:flex; }
+  </style>
+</head>
+<body>
+<div class="spinner-overlay" id="spinnerOverlay">
+  <div class="text-center">
+    <div class="spinner-border text-primary" style="width:3rem;height:3rem;"></div>
+    <p class="mt-3 fw-semibold text-primary" id="spinnerMsg">Working...</p>
+  </div>
+</div>
+<nav class="navbar navbar-dark px-4">
+  <span class="navbar-brand fw-bold"><i class="bi bi-briefcase-fill me-2"></i>Job Tracker</span>
+  <div class="d-flex gap-2">
+    <button class="btn btn-light btn-sm" onclick="openScrape()">
+      <i class="bi bi-robot me-1"></i>Scrape Jobs
+    </button>
+    
+    <button class="btn btn-success btn-sm" data-bs-toggle="modal" data-bs-target="#addModal"><i class="bi bi-plus-lg me-1"></i>Add Manual
+    </button>
+  </div>
+</nav>
+<div class="container-fluid px-4 py-4">
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="d-flex align-items-center gap-3"><div class="rounded-3 bg-primary bg-opacity-10 text-primary p-3"><i class="bi bi-collection-fill fs-5"></i></div><div><div class="fs-4 fw-bold" id="statTotal">0</div><div class="text-muted small">Total Jobs</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="d-flex align-items-center gap-3"><div class="rounded-3 bg-warning bg-opacity-10 text-warning p-3"><i class="bi bi-send-fill fs-5"></i></div><div><div class="fs-4 fw-bold" id="statApplied">0</div><div class="text-muted small">Applied</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="d-flex align-items-center gap-3"><div class="rounded-3 bg-success bg-opacity-10 text-success p-3"><i class="bi bi-chat-dots-fill fs-5"></i></div><div><div class="fs-4 fw-bold" id="statInterview">0</div><div class="text-muted small">Interviews</div></div></div></div></div>
+    <div class="col-6 col-md-3"><div class="card stat-card p-3"><div class="d-flex align-items-center gap-3"><div class="rounded-3 bg-danger bg-opacity-10 text-danger p-3"><i class="bi bi-x-circle-fill fs-5"></i></div><div><div class="fs-4 fw-bold" id="statRejected">0</div><div class="text-muted small">Rejected</div></div></div></div></div>
+  </div>
+  <div class="card border-0 shadow-sm rounded-4 mb-3 p-3">
+    <div class="row g-2 align-items-center">
+      <div class="col-md-5"><input type="text" class="form-control" id="searchInput" placeholder="Search title, company, tag..." oninput="filterJobs()" /></div>
+      <div class="col-md-3"><select class="form-select" id="statusFilter" onchange="filterJobs()"><option value="">All Statuses</option><option value="saved">Saved</option><option value="applied">Applied</option><option value="interview">Interview</option><option value="offer">Offer</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></div>
+      <div class="col-md-2"><select class="form-select" id="sourceFilter" onchange="filterJobs()"><option value="">All Sources</option><option value="manual">Manual</option><option value="remoteok">RemoteOK</option><option value="timesjobs">TimesJobs</option></select></div>
+      <div class="col-md-2 text-end"><button class="btn btn-outline-danger btn-sm" onclick="clearFilters()">Clear</button></div>
+    </div>
+  </div>
+  <div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead class="table-light"><tr><th class="ps-4">Title</th><th>Company</th><th>Location</th><th>Status</th><th>Source</th><th>Date</th><th>Actions</th></tr></thead>
+          <tbody id="jobsBody"><tr><td colspan="7" class="text-center py-4 text-muted">Loading...</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card-footer bg-transparent border-0 px-4 py-2 d-flex justify-content-between">
+      <span class="text-muted small" id="tableInfo"></span>
+      <div id="pagination" class="d-flex gap-1"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Scrape Modal -->
+<div class="modal fade" id="scrapeModal" tabindex="-1">
+  <div class="modal-dialog"><div class="modal-content rounded-4 border-0 shadow">
+    <div class="modal-header" style="background:#4f46e5;color:white;"><h5 class="modal-title"><i class="bi bi-robot me-2"></i>Scrape Jobs</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body p-4">
+      <div class="mb-3"><label class="form-label fw-semibold">Keyword</label><input type="text" class="form-control" id="scrapeKeyword" value="python" /></div>
+      <div class="mb-3"><label class="form-label fw-semibold">Source</label><select class="form-select" id="scrapeSource"><option value="remoteok">RemoteOK (Remote jobs - Fast)</option><option value="timesjobs">TimesJobs (Indian jobs - Slower)</option></select></div>
+      <div id="scrapeResult" class="alert d-none"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary" onclick="runScraper()"><i class="bi bi-play-fill me-1"></i>Run Scraper</button></div>
+  </div></div>
+</div>
+
+<!-- Add Modal -->
+<div class="modal fade" id="addModal" tabindex="-1">
+  <div class="modal-dialog modal-lg"><div class="modal-content rounded-4 border-0 shadow">
+    <div class="modal-header" style="background:#059669;color:white;"><h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Add Job Manually</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body p-4">
+      <div class="row g-3">
+        <div class="col-md-6"><label class="form-label fw-semibold">Job Title *</label><input type="text" class="form-control" id="addTitle" /></div>
+        <div class="col-md-6"><label class="form-label fw-semibold">Company *</label><input type="text" class="form-control" id="addCompany" /></div>
+        <div class="col-md-6"><label class="form-label fw-semibold">Location</label><input type="text" class="form-control" id="addLocation" placeholder="Bangalore / Remote" /></div>
+        <div class="col-md-6"><label class="form-label fw-semibold">Salary</label><input type="text" class="form-control" id="addSalary" placeholder="8-12 LPA" /></div>
+        <div class="col-md-8"><label class="form-label fw-semibold">Job URL</label><input type="url" class="form-control" id="addUrl" /></div>
+        <div class="col-md-4"><label class="form-label fw-semibold">Status</label><select class="form-select" id="addStatus"><option value="saved">Saved</option><option value="applied">Applied</option><option value="interview">Interview</option><option value="offer">Offer</option></select></div>
+        <div class="col-12"><label class="form-label fw-semibold">Tags (comma-separated)</label><input type="text" class="form-control" id="addTags" placeholder="python, django, remote" /></div>
+        <div class="col-12"><label class="form-label fw-semibold">Notes</label><textarea class="form-control" id="addNotes" rows="2"></textarea></div>
+      </div>
+      <div id="addResult" class="alert mt-3 d-none"></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-success" onclick="addJob()">Save Job</button></div>
+  </div></div>
+</div>
+
+<!-- Update Status Modal -->
+<div class="modal fade" id="updateModal" tabindex="-1">
+  <div class="modal-dialog modal-sm"><div class="modal-content rounded-4 border-0 shadow">
+    <div class="modal-header"><h6 class="modal-title">Update Status</h6><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body"><input type="hidden" id="updateJobId" /><label class="form-label fw-semibold">New Status</label><select class="form-select" id="updateStatus"><option value="saved">Saved</option><option value="applied">Applied</option><option value="interview">Interview Scheduled</option><option value="offer">Offer Received</option><option value="rejected">Rejected</option><option value="withdrawn">Withdrawn</option></select></div>
+    <div class="modal-footer"><button class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary btn-sm" onclick="saveStatus()">Save</button></div>
+  </div></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const API = '/api/jobs/';
+let allJobs = [];
+let currentPage = 1;
+const PAGE_SIZE = 15;
+
+async function loadJobs() {
+  try {
+    const res = await fetch(API + '?page_size=200');
+    const data = await res.json();
+    allJobs = data.results || data;
+    renderTable(allJobs);
+    await loadStats();
+  } catch (e) {
+    document.getElementById('jobsBody').innerHTML =
+      `<tr><td colspan="7" class="text-center py-4 text-danger">Error loading jobs: ${e.message}</td></tr>`;
+  }
+}
+
+async function loadStats() {
+  try {
+    const res = await fetch('/api/jobs/stats/');
+    const data = await res.json();
+
+    document.getElementById('statTotal').textContent = data.total || 0;
+    document.getElementById('statApplied').textContent = data.by_status?.applied || 0;
+    document.getElementById('statInterview').textContent = data.by_status?.interview || 0;
+    document.getElementById('statRejected').textContent = data.by_status?.rejected || 0;
+  } catch (e) {
+    console.error('Stats error:', e);
+  }
+}
+
+function renderTable(jobs) {
+  const start = (currentPage - 1) * PAGE_SIZE;
+  const slice = jobs.slice(start, start + PAGE_SIZE);
+  const tbody = document.getElementById('jobsBody');
+
+  if (!slice.length) {
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center py-4 text-muted">No jobs found.</td></tr>';
+    document.getElementById('tableInfo').textContent = 'Showing 0 jobs';
+    document.getElementById('pagination').innerHTML = '';
+    return;
+  }
+
+  tbody.innerHTML = slice.map(j => `
+    <tr class="job-row">
+      <td class="ps-4 fw-semibold">${j.title || ''}</td>
+      <td>${j.company || ''}</td>
+      <td class="text-muted">${j.location || ''}</td>
+      <td>
+        <span class="status-badge badge-${j.status || 'saved'}">
+          ${j.status_display || j.status || ''}
+        </span>
+      </td>
+      <td class="text-muted text-capitalize">${j.source_display || j.source || ''}</td>
+      <td class="text-muted">${j.date_found ? new Date(j.date_found).toLocaleDateString() : ''}</td>
+      
+      <td>
+        <button class="btn btn-sm btn-outline-primary py-0 me-1" onclick="openUpdate(${j.id}, '${j.status || 'saved'}')">
+          <i class="bi bi-pencil"></i>
+        </button>
+        <button class="btn btn-sm btn-outline-danger py-0" onclick="deleteJob(${j.id})">
+          <i class="bi bi-trash"></i>
+        </button>
+      </td>
+    </tr>
+  `).join('');
+
+  document.getElementById('tableInfo').textContent =
+    `Showing ${start + 1}-${Math.min(start + PAGE_SIZE, jobs.length)} of ${jobs.length} jobs`;
+
+  const pages = Math.ceil(jobs.length / PAGE_SIZE);
+  document.getElementById('pagination').innerHTML =
+    pages <= 1 ? '' : [...Array(pages)].map((_, i) => `
+      <button class="btn btn-sm ${i + 1 === currentPage ? 'btn-primary' : 'btn-outline-primary'}"
+              onclick="goPage(${i + 1})">
+        ${i + 1}
+      </button>
+    `).join('');
+}
+
+function filteredJobs() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const st = document.getElementById('statusFilter').value.trim().toLowerCase();
+  const src = document.getElementById('sourceFilter').value.trim().toLowerCase();
+
+  return allJobs.filter(j => {
+    const txt = `${j.title || ''} ${j.company || ''} ${j.location || ''} ${((j.tags_list || []).join(' '))}`.toLowerCase();
+    const jobStatus = (j.status || '').toLowerCase();
+    const jobSource = (j.source || '').toLowerCase();
+
+    return (!q || txt.includes(q)) &&
+           (!st || jobStatus === st) &&
+           (!src || jobSource === src);
+  });
+}
+
+function filterJobs() {
+  currentPage = 1;
+  renderTable(filteredJobs());
+}
+
+function clearFilters() {
+  document.getElementById('searchInput').value = '';
+  document.getElementById('statusFilter').value = '';
+  document.getElementById('sourceFilter').value = '';
+  currentPage = 1;
+  renderTable(allJobs);
+}
+
+function goPage(p) {
+  currentPage = p;
+  renderTable(filteredJobs());
+}
+
+function openScrape() {
+  const resultBox = document.getElementById('scrapeResult');
+  if (resultBox) {
+    resultBox.className = 'alert d-none';
+    resultBox.textContent = '';
+  }
+  const modalEl = document.getElementById('scrapeModal');
+  if (modalEl) {
+    new bootstrap.Modal(modalEl).show();
+  }
+}
+
+async function runScraper() {
+  const keyword = document.getElementById('scrapeKeyword').value.trim() || 'python';
+  const source = document.getElementById('scrapeSource').value;
+
+  document.getElementById('spinnerMsg').textContent = `Scraping ${source}...`;
+  document.getElementById('spinnerOverlay').classList.add('active');
+
+  try {
+    const res = await fetch('/api/jobs/scrape/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCookie('csrftoken')
+      },
+      body: JSON.stringify({ keyword, source })
+    });
+
+    const data = await res.json();
+    document.getElementById('spinnerOverlay').classList.remove('active');
+
+    const el = document.getElementById('scrapeResult');
+    el.className = res.ok ? 'alert alert-success' : 'alert alert-danger';
+    el.textContent = res.ok
+      ? `Done! Created ${data.created || 0}, updated ${data.updated || 0}, skipped ${data.skipped || 0}.`
+      : `Error: ${data.error || 'Scraper failed.'}`;
+    el.classList.remove('d-none');
+
+    if (res.ok) {
+      await loadJobs();
+      await loadStats();
+    }
+  } catch (e) {
+    document.getElementById('spinnerOverlay').classList.remove('active');
+    const el = document.getElementById('scrapeResult');
+    el.className = 'alert alert-danger';
+    el.textContent = `Error: ${e.message}`;
+    el.classList.remove('d-none');
+  }
+}
+
+
+async function addJob() {
+  const title = document.getElementById('addTitle').value.trim();
+  const company = document.getElementById('addCompany').value.trim();
+
+  if (!title || !company) {
+    alert('Title and Company are required.');
+    return;
+  }
+
+  const payload = {
+    title,
+    company,
+    location: document.getElementById('addLocation').value,
+    salary: document.getElementById('addSalary').value,
+    url: document.getElementById('addUrl').value,
+    status: document.getElementById('addStatus').value,
+    tags: document.getElementById('addTags').value,
+    notes: document.getElementById('addNotes').value,
+    source: 'manual'
+  };
+
+  const res = await fetch(API, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCookie('csrftoken')
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (res.ok) {
+    bootstrap.Modal.getInstance(document.getElementById('addModal')).hide();
+    loadJobs();
+  } else {
+    const err = await res.json();
+    const el = document.getElementById('addResult');
+    el.className = 'alert alert-danger';
+    el.textContent = JSON.stringify(err);
+    el.classList.remove('d-none');
+  }
+}
+
+function openUpdate(id, s) {
+  document.getElementById('updateJobId').value = id;
+  document.getElementById('updateStatus').value = s;
+  new bootstrap.Modal(document.getElementById('updateModal')).show();
+}
+
+async function saveStatus() {
+  const id = document.getElementById('updateJobId').value;
+  const statusVal = document.getElementById('updateStatus').value;
+
+  await fetch(API + id + '/', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCookie('csrftoken')
+    },
+    body: JSON.stringify({ status: statusVal })
+  });
+
+  bootstrap.Modal.getInstance(document.getElementById('updateModal')).hide();
+  loadJobs();
+}
+
+async function deleteJob(id) {
+  if (!confirm('Delete this job?')) return;
+
+  await fetch(API + id + '/', {
+    method: 'DELETE',
+    headers: {
+      'X-CSRFToken': getCookie('csrftoken')
+    }
+  });
+
+  loadJobs();
+}
+
+function getCookie(name) {
+  const val = '; ' + document.cookie;
+  const parts = val.split('; ' + name + '=');
+  return parts.length === 2 ? parts.pop().split(';').shift() : '';
+}
+
+loadJobs();
+</script>
+</body>
+</html>
+ 
